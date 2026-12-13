@@ -710,7 +710,7 @@ Each phase ends at a gate: a test the game must pass before the next phase start
 - Every phase ends with a build you can play.
 - New content (buildings, units, professions) is added through data tables, so it can grow without new code.
 - Balance is checked by running bot-versus-bot games at high speed.
-- Work starts with Phase 0 once the open questions below are answered.
+- Phase 0 was built with the suggested defaults for the open questions below (historical setting, 2D hex map, real time with pause, 2 to 4 hour seasons, hybrid control, the name Realmforge). Any of them can still change.
 
 ## Later: online multiplayer
 
