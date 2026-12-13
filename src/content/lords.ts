@@ -65,4 +65,6 @@ export const EPITHETS = ['the Bold', 'the Wise', 'Ironhand', 'the Fair', 'the Gr
 /** Default settings for a new game. */
 export const DEFAULT_PEACE_DAYS = 30;
 export const VICTORY_SHARE = 0.6;
+/** Years after which the strongest lord wins if nobody has won before; 0 means no limit. */
+export const DEFAULT_YEARS = 5;
 export const BOT_COUNT = 3;

@@ -69,6 +69,18 @@ export class Game {
     }
   }
 
+  /**
+   * Applies a command at once, between ticks, and returns the result, so the
+   * interface can follow up (for example select the army it just formed).
+   * Refusals are also reported to the reject listeners.
+   */
+  run(command: Command): CommandResult {
+    this.processCommands();
+    const result = this.apply(command);
+    if (!result.ok) for (const l of this.rejectListeners) l(command, result.reason);
+    return result;
+  }
+
   /** Advances the game by one hour. */
   tick(): void {
     this.state.clock.tick++;

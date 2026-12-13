@@ -149,6 +149,8 @@ export interface GameStatus {
 export interface RealmSettings {
   peaceDays: number;
   victoryShare: number;
+  /** Days after which the strongest lord wins; 0 means no limit. */
+  dayLimit: number;
 }
 
 export interface RealmState {

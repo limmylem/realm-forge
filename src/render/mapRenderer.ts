@@ -2,9 +2,11 @@ import { Container, Graphics, Text } from 'pixi.js';
 import { BIOMES } from '../content/biomes';
 import { DEPOSITS } from '../content/deposits';
 import { SQRT3, hexCenter, hexCorner, pixelToOffset } from '../core/hex';
+import type { RealmState } from '../core/realm/state';
 import type { World } from '../core/world/world';
 import type { Camera, Rect } from './camera';
 import { tileColor, type Overlay } from './colors';
+import { RealmLayers } from './realmLayers';
 
 /** Hex size in world pixels (center to corner). */
 export const HEX_SIZE = 16;
@@ -66,32 +68,61 @@ export class MapRenderer {
   private readonly labelLayer = new Container();
   private readonly hover = new Graphics();
   private readonly selection = new Graphics();
+  /** Route preview while choosing where an army goes. */
+  readonly preview = new Graphics();
+  /** Tiles highlighted while choosing a spot (for a building or a new settlement). */
+  private readonly marks = new Graphics();
+  readonly realm: RealmLayers;
   private readonly chunks: Chunk[] = [];
   private readonly labels: Text[] = [];
   private overlay: Overlay = 'terrain';
   /** Corner offsets of a hex, slightly enlarged so neighbors overlap and no seams show. */
   private readonly fillCorners: number[] = [];
 
-  constructor(world: World, overlay: Overlay = 'terrain') {
+  constructor(world: World, realm: RealmState, overlay: Overlay = 'terrain') {
     this.world = world;
     this.overlay = overlay;
+    this.realm = new RealmLayers(world, realm);
     for (let k = 0; k < 6; k++) {
       const p = hexCorner(0, 0, HEX_SIZE + 0.6, k);
       this.fillCorners.push(p.x, p.y);
     }
+    const r = this.realm;
     this.root.addChild(
       this.terrainLayer,
       this.riverLayer,
+      r.fills,
       this.borderLayer,
+      r.borders,
       this.depositLayer,
+      r.buildings,
       this.seatLayer,
+      r.paths,
+      this.marks,
+      this.preview,
       this.selection,
       this.hover,
+      r.markers,
+      r.armies,
       this.labelLayer,
+      r.labels,
+      r.armyLabels,
     );
     this.buildChunks();
     this.drawSeats();
     this.buildLabels();
+    this.applyOverlayLayers();
+  }
+
+  /** Province names and seats belong to the Provinces overlay; realm colors are stronger in Realms. */
+  private applyOverlayLayers(): void {
+    const provinces = this.overlay === 'provinces';
+    this.seatLayer.visible = provinces;
+    this.labelLayer.visible = provinces;
+    this.realm.labels.visible = !provinces;
+    this.realm.fills.visible = !provinces && this.overlay !== 'elevation' && this.overlay !== 'fertility';
+    this.realm.setStrongFill(this.overlay === 'realms');
+    this.borderLayer.alpha = provinces ? 1 : 0.4;
   }
 
   get currentOverlay(): Overlay {
@@ -102,12 +133,27 @@ export class MapRenderer {
     if (overlay === this.overlay) return;
     this.overlay = overlay;
     for (const chunk of this.chunks) this.drawTerrain(chunk);
-    this.borderLayer.alpha = overlay === 'provinces' ? 1 : 0.85;
+    this.applyOverlayLayers();
   }
 
-  /** Shows the outline of the tile under the cursor (-1 hides it). */
-  setHover(i: number): void {
-    this.drawOutline(this.hover, i, 0xfff4d6, 2.5);
+  /** Shows the outline of the tile under the cursor (-1 hides it); red when an order there would fail. */
+  setHover(i: number, style: 'normal' | 'good' | 'bad' = 'normal'): void {
+    this.drawOutline(this.hover, i, style === 'good' ? 0x8cf07a : style === 'bad' ? 0xff6b5a : 0xfff4d6, 2.5);
+  }
+
+  /** Outlines a set of tiles, with one of them picked out as the best choice. */
+  markTiles(tiles: readonly number[], best = -1): void {
+    const g = this.marks;
+    g.clear();
+    for (const t of tiles) {
+      const c = tileCenter(this.world, t);
+      const pts: number[] = [];
+      for (let k = 0; k < 6; k++) {
+        const p = hexCorner(c.x, c.y, HEX_SIZE - 2.5, k);
+        pts.push(p.x, p.y);
+      }
+      g.poly(pts, true).fill({ color: t === best ? 0xffd34d : 0x8cf07a, alpha: t === best ? 0.35 : 0.18 }).stroke({ color: t === best ? 0xffd34d : 0x8cf07a, width: 1.6, alpha: 0.85 });
+    }
   }
 
   /** Shows the outline of the selected tile (-1 hides it). */
@@ -136,9 +182,8 @@ export class MapRenderer {
       c.deposits.visible = visible && showDeposits;
     }
     const labelScale = 1 / camera.zoom;
-    const showLabels = camera.zoom < 2.2;
-    this.labelLayer.visible = showLabels;
     for (const label of this.labels) label.scale.set(labelScale);
+    this.realm.update(camera);
   }
 
   destroy(): void {

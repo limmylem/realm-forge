@@ -64,6 +64,13 @@ export function buildProblem(realm: RealmState, world: World, s: Settlement, key
     const slots = SETTLEMENT_SIZES[size].townSlots;
     if (used >= slots) return `All ${slots} town slots of ${s.name} are used. It gets more as it grows.`;
   } else {
+    if (key === 'houses') {
+      const houses = s.buildings.filter((b) => b.type === 'houses').length;
+      const cap = SETTLEMENT_SIZES[size].houses;
+      if (houses >= cap) {
+        return `A ${SETTLEMENT_SIZES[size].name.toLowerCase()} has room for ${cap} houses, and ${s.name} has them all. Upgrade them, or let it grow for more.`;
+      }
+    }
     if (realm.tileOwner[tile] !== s.id) return `That tile is not part of ${s.name}'s land.`;
     if (tile === s.tile) return 'The settlement itself stands there. Choose another tile of its land.';
     if (realm.landBuildings.has(tile)) return 'Something is already built on that tile.';

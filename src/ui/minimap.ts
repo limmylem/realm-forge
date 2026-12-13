@@ -2,7 +2,7 @@ import { BIOMES } from '../content/biomes';
 import { DEPOSITS } from '../content/deposits';
 import type { World } from '../core/world/world';
 import type { Camera } from '../render/camera';
-import { ELEVATION_RAMP, FERTILITY_RAMP, tileColor, type Overlay } from '../render/colors';
+import { ELEVATION_RAMP, FERTILITY_RAMP, mix, tileColor, type Overlay } from '../render/colors';
 import { worldPixelSize } from '../render/mapRenderer';
 import { cssColor, el } from './dom';
 
@@ -17,6 +17,9 @@ export class Minimap {
   private world: World | null = null;
   private worldSize = { width: 1, height: 1 };
   private dragging = false;
+  /** Owner color of a tile, or -1; set when a game with realms is running. */
+  private ownerColor: ((i: number) => number) | null = null;
+  private legendExtra: (() => HTMLElement | null) | null = null;
 
   constructor(private readonly onJump: (x: number, y: number) => void) {
     this.map = el('canvas', 'minimap-map');
@@ -59,6 +62,12 @@ export class Minimap {
     this.redraw(overlay);
   }
 
+  /** Tints owned land with its lord's color. */
+  setOwners(ownerColor: (i: number) => number, legendExtra: () => HTMLElement | null): void {
+    this.ownerColor = ownerColor;
+    this.legendExtra = legendExtra;
+  }
+
   /** Redraws the small map, for example after the overlay changes. */
   redraw(overlay: Overlay): void {
     const world = this.world;
@@ -71,7 +80,11 @@ export class Minimap {
     for (let i = 0; i < world.grid.count; i++) {
       const row = world.grid.row(i);
       const col = world.grid.col(i);
-      const c = tileColor(world, i, overlay);
+      let c = tileColor(world, i, overlay);
+      if (this.ownerColor && overlay !== 'provinces') {
+        const o = this.ownerColor(i);
+        if (o >= 0) c = mix(c, o, overlay === 'realms' ? 0.75 : 0.5);
+      }
       for (let k = 0; k < 2; k++) {
         const o = (row * w + col * 2 + (row & 1) + k) * 4;
         px[o] = (c >> 16) & 255;
@@ -117,7 +130,11 @@ export class Minimap {
       bar.style.background = `linear-gradient(to right, ${stops.map(cssColor).join(', ')})`;
       return el('div', 'legend-scale', bar, el('div', 'legend-ends', el('span', undefined, low), el('span', undefined, high)));
     };
-    if (overlay === 'terrain') {
+    const extra = this.legendExtra?.();
+    if (extra && (overlay === 'realms' || overlay === 'terrain')) this.legend.append(extra);
+    if (overlay === 'realms') {
+      // The realm list is the legend.
+    } else if (overlay === 'terrain') {
       const grid = el('div', 'legend-grid');
       for (const b of BIOMES) if (!b.water || b.id === 1) grid.append(item(b.color, b.water ? 'Water' : b.name));
       grid.append(item('#3c79a3', 'River', 'line'));
@@ -131,6 +148,7 @@ export class Minimap {
         el('p', 'muted small', `${world.provinces.length} provinces. Each color is one province; the square marks its seat.`),
       );
     }
+    if (overlay === 'realms') return;
     const deposits = el('details', 'legend-deposits');
     const list = el('div', 'legend-grid');
     for (const d of DEPOSITS) if (d.id) list.append(item(d.color, d.name, 'dot'));

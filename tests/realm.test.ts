@@ -234,3 +234,48 @@ describe('a full game between bots', () => {
     });
   }
 });
+
+describe('fair starts', () => {
+  it('gives every lord a capital that feeds itself, on several worlds', () => {
+    for (const seed of ['iron-vale-850', 'misty-harbor-482', 'fair-start-1', 'fair-start-2']) {
+      const game = Game.create(seed, 'small');
+      const { realm, world } = game;
+      for (const lord of realm.lords) {
+        if (lord.kind === 'neutral') continue;
+        const s = realm.settlements[lord.capital];
+        const e = settlementEconomy(realm, world, s);
+        expect(e.produced.food - e.eats, `${seed}: ${lord.name}`).toBeGreaterThan(2);
+      }
+    }
+  });
+});
+
+describe('limits', () => {
+  it('caps the number of houses by settlement size', () => {
+    const game = Game.create('house-cap', 'small');
+    const { realm, world } = game;
+    const s = realm.settlements[realm.lords[PLAYER_ID].capital];
+    realm.lords[PLAYER_ID].res = { gold: 5000, food: 500, wood: 5000, stone: 5000 };
+    let built = s.buildings.filter((b) => b.type === 'houses').length;
+    let refused = '';
+    for (let k = 0; k < 6; k++) {
+      const tile = bestTileFor(realm, world, s, 'houses');
+      const r = applyRealmCommand(realm, world, 0, { type: 'build', lord: PLAYER_ID, settlement: s.id, building: 'houses', tile });
+      if (r.ok) built++;
+      else refused = r.reason;
+    }
+    expect(built).toBe(2);
+    expect(refused).toMatch(/room for 2 houses/);
+  });
+
+  it('ends the game at the time limit with the strongest lord winning', () => {
+    const game = Game.create('time-limit', 'small', { years: 1, peaceDays: 400 });
+    const realm = game.realm;
+    expect(realm.settings.dayLimit).toBe(120);
+    // A long peace keeps everyone alive; the player does nothing, so a bot should lead.
+    while (realm.status.phase === 'playing' && game.clock.tick < 121 * 24) game.tick();
+    expect(realm.status.phase).not.toBe('playing');
+    expect(realm.status.tick).toBe(120 * 24);
+    expect(realm.status.reason).toMatch(/A year has passed/);
+  });
+});

@@ -2,10 +2,11 @@ import { BIOMES, Biome } from '../content/biomes';
 import type { World } from '../core/world/world';
 
 /** Map overlays the player can switch between. */
-export type Overlay = 'terrain' | 'elevation' | 'fertility' | 'provinces';
+export type Overlay = 'terrain' | 'realms' | 'elevation' | 'fertility' | 'provinces';
 
 export const OVERLAYS: readonly { key: Overlay; name: string }[] = [
   { key: 'terrain', name: 'Terrain' },
+  { key: 'realms', name: 'Realms' },
   { key: 'provinces', name: 'Provinces' },
   { key: 'elevation', name: 'Elevation' },
   { key: 'fertility', name: 'Fertility' },
@@ -83,7 +84,7 @@ export function tileColor(world: World, i: number, overlay: Overlay): number {
   if (info.water) {
     const depth = Math.min(1, (sea - e) / Math.max(0.0001, sea));
     let c = b === Biome.Lake ? info.color : mix(WATER_SHALLOW, WATER_DEEP, Math.pow(depth, 0.6));
-    if (overlay !== 'terrain') c = shade(c, -0.25);
+    if (overlay !== 'terrain' && overlay !== 'realms') c = shade(c, -0.25);
     return shade(c, jitter(i) * 0.02);
   }
 
@@ -98,6 +99,8 @@ export function tileColor(world: World, i: number, overlay: Overlay): number {
       const base = p >= 0 ? provinceColor(p) : 0x999999;
       return shade(base, (height - 0.3) * 0.25 + jitter(i) * 0.03);
     }
+    case 'realms':
+      return mix(tileColor(world, i, 'terrain'), 0xd9d0b8, 0.45);
     case 'terrain':
     default: {
       let c = info.color;

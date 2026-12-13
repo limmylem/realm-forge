@@ -1,4 +1,3 @@
-import { MAP_SIZES, MAP_SIZE_KEYS, type MapSizeKey } from '../content/mapSizes';
 import { fileExportMayWork } from '../platform/claudeHost';
 import { SLOTS, slotName, type SaveMeta, type SaveStore, type SlotId } from '../platform/storage';
 import { button, el } from './dom';
@@ -15,12 +14,12 @@ export function closeDialog(): void {
 }
 
 /** Opens a modal dialog. Esc, the close button or a click outside closes it. */
-function openDialog(title: string, body: HTMLElement, footer?: HTMLElement): () => void {
+export function openDialog(title: string, body: HTMLElement, footer?: HTMLElement, className = ''): () => void {
   closeDialog();
   const heading = el('h2', 'dialog-title', title);
   heading.id = 'dialog-title';
   const closeBtn = button('Close', () => close(), 'btn btn-quiet dialog-close', 'Close (Esc)');
-  const dialog = el('div', 'dialog', el('div', 'dialog-head', heading, closeBtn), body, footer);
+  const dialog = el('div', `dialog ${className}`.trim(), el('div', 'dialog-head', heading, closeBtn), body, footer);
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'true');
   dialog.setAttribute('aria-labelledby', 'dialog-title');
@@ -41,7 +40,7 @@ function openDialog(title: string, body: HTMLElement, footer?: HTMLElement): () 
   return close;
 }
 
-// ---------- New world ----------
+// ---------- Seeds ----------
 
 const WORDS_A = ['amber', 'iron', 'silver', 'misty', 'golden', 'quiet', 'stormy', 'ancient', 'green', 'frozen', 'hidden', 'royal', 'wild', 'scarlet', 'northern', 'sunny'];
 const WORDS_B = ['vale', 'crown', 'river', 'march', 'forest', 'harbor', 'keep', 'meadow', 'ridge', 'isle', 'moor', 'realm', 'coast', 'banner', 'hollow', 'wold'];
@@ -50,50 +49,6 @@ const WORDS_B = ['vale', 'crown', 'river', 'march', 'forest', 'harbor', 'keep', 
 export function randomSeed(): string {
   const pick = (list: string[]) => list[Math.floor(Math.random() * list.length)];
   return `${pick(WORDS_A)}-${pick(WORDS_B)}-${Math.floor(Math.random() * 900 + 100)}`;
-}
-
-export function showNewWorldDialog(currentSize: MapSizeKey, onCreate: (seed: string, size: MapSizeKey) => void): void {
-  const seedInput = el('input', 'text-input');
-  seedInput.type = 'text';
-  seedInput.value = randomSeed();
-  seedInput.maxLength = 64;
-  seedInput.setAttribute('aria-label', 'World seed');
-  seedInput.spellcheck = false;
-  const sizes = el('div', 'size-options');
-  sizes.setAttribute('role', 'radiogroup');
-  let chosen: MapSizeKey = currentSize;
-  for (const key of MAP_SIZE_KEYS) {
-    const s = MAP_SIZES[key];
-    const radio = el('input');
-    radio.type = 'radio';
-    radio.name = 'map-size';
-    radio.value = key;
-    radio.checked = key === currentSize;
-    radio.addEventListener('change', () => (chosen = key));
-    sizes.append(
-      el('label', 'size-option', radio, el('span', 'size-name', s.name), el('span', 'size-detail', `${(s.width * s.height).toLocaleString()} tiles · ${s.provinces} provinces`)),
-    );
-  }
-  const create = () => {
-    const seed = seedInput.value.trim() || randomSeed();
-    close();
-    onCreate(seed, chosen);
-  };
-  seedInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') create();
-  });
-  const body = el(
-    'div',
-    'dialog-body',
-    el('label', 'field-label', 'Seed'),
-    el('div', 'seed-row', seedInput, button('Random', () => (seedInput.value = randomSeed()), 'btn')),
-    el('p', 'muted small', 'The same seed and size always make the same world, so you can share a seed with a friend.'),
-    el('div', 'field-label', 'Map size'),
-    sizes,
-    el('p', 'warning small', 'Your current game will be replaced. Save it first if you want to keep it.'),
-  );
-  const footer = el('div', 'dialog-foot', button('Create world', create, 'btn btn-primary'));
-  const close = openDialog('New world', body, footer);
 }
 
 // ---------- Save and load ----------
@@ -114,22 +69,26 @@ function timeAgo(ms: number): string {
   return new Date(ms).toLocaleDateString();
 }
 
-/** A Delete button that asks for a second click instead of a browser confirm box. */
-function deleteButton(what: string, onDelete: () => Promise<void>): HTMLButtonElement {
+/** A button that asks for a second click instead of a browser confirm box. */
+export function deleteButton(
+  what: string,
+  onDelete: () => Promise<void>,
+  labels = { idle: 'Delete', armed: 'Really delete?', title: `Delete the save in ${what}`, armedTitle: 'Click again to delete this save' },
+): HTMLButtonElement {
   let armed = false;
   let timer = 0;
   const reset = () => {
     armed = false;
-    b.textContent = 'Delete';
+    b.textContent = labels.idle;
     b.classList.remove('btn-danger');
-    b.title = `Delete the save in ${what}`;
+    b.title = labels.title;
   };
-  const b = button('Delete', async () => {
+  const b = button(labels.idle, async () => {
     if (!armed) {
       armed = true;
-      b.textContent = 'Really delete?';
+      b.textContent = labels.armed;
       b.classList.add('btn-danger');
-      b.title = 'Click again to delete this save';
+      b.title = labels.armedTitle;
       window.clearTimeout(timer);
       timer = window.setTimeout(reset, 4000);
       return;
@@ -208,24 +167,36 @@ export async function showSaveLoadDialog(store: SaveStore, handlers: SaveLoadHan
 
 export function showHelpDialog(): void {
   const keys: [string, string][] = [
-    ['Drag, or arrow keys / WASD', 'Move around the map'],
-    ['Mouse wheel, pinch, or + / -', 'Zoom in and out'],
-    ['Click a tile', 'Pin its details in the panel'],
+    ['Click', 'Select a settlement, army or tile. Click again to pick the next thing on the same tile'],
+    ['Right-click', 'Send the selected army there'],
+    ['M', 'Choose where the selected army goes'],
+    ['Esc', 'Cancel an order, close a menu, or clear the selection'],
+    ['Drag, arrow keys or WASD', 'Move around the map'],
+    ['Mouse wheel, pinch, + / -', 'Zoom'],
     ['Space', 'Pause or resume time'],
     ['1, 2, 3, 4', 'Speed 1x, 2x, 5x, 10x'],
-    ['O', 'Switch map overlay'],
-    ['F', 'Show the whole map'],
-    ['Esc', 'Clear the pinned tile or close a menu'],
+    ['R / C', 'Realms rankings / your court'],
+    ['O / F', 'Next map overlay / show the whole map'],
     ['H', 'This help'],
   ];
   const table = el('dl', 'facts keys');
   for (const [k, v] of keys) table.append(el('dt', undefined, k), el('dd', undefined, v));
+  const steps = el(
+    'ol',
+    'help-steps',
+    el('li', undefined, 'Click your capital (the blue banner). In its Build tab add farms, lumber camps and houses on the land around it.'),
+    el('li', undefined, 'Grow: more people pay more tax and work more buildings. A bigger settlement claims more land and unlocks higher building levels.'),
+    el('li', undefined, 'In the Army tab recruit spearmen, archers and horsemen. Spears beat horses, horses beat archers, archers beat spears.'),
+    el('li', undefined, 'March an army out and right-click a free village (grey) to take it. Settlers can found new settlements on empty land.'),
+    el('li', undefined, 'When the peace ends, rival lords may attack you, and you them. Hold most of the settlements, or outlast every rival, to win.'),
+  );
   const body = el(
     'div',
     'dialog-body',
-    el('p', undefined, 'Realmforge is a strategy game about growing a realm on an open world. This first version (Phase 0) lets you generate worlds, explore them, and run the game clock.'),
+    el('p', undefined, 'Realmforge is a strategy game of land, people and war. You and three rival lords start with one settlement each on an open world full of free villages.'),
+    steps,
     table,
-    el('p', 'muted small', 'A game day lasts about 10 seconds at 1x. A year has four seasons of 30 days. Your game is saved automatically every few minutes.'),
+    el('p', 'muted small', 'A game day lasts about 10 seconds at 1x. Food, wood, stone, taxes and growth are counted once a day. Your game is saved automatically every few minutes.'),
   );
-  openDialog('How to play', body, el('div', 'dialog-foot', button('Start exploring', () => closeDialog(), 'btn btn-primary')));
+  openDialog('How to play', body, el('div', 'dialog-foot', button('Play', () => closeDialog(), 'btn btn-primary')), 'dialog-wide');
 }

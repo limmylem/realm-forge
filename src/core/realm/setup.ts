@@ -4,6 +4,7 @@ import {
   BOT_COLORS,
   BOT_COUNT,
   DEFAULT_PEACE_DAYS,
+  DEFAULT_YEARS,
   EPITHETS,
   LORD_NAMES,
   NEUTRAL_COLOR,
@@ -13,6 +14,7 @@ import {
 } from '../../content/lords';
 import { emptyResources } from '../../content/resources';
 import { Rng } from '../rng';
+import { DAYS_PER_YEAR } from '../time';
 import type { World } from '../world/world';
 import { neutralGarrisonTarget } from './economy';
 import { addEvent } from './events';
@@ -26,6 +28,8 @@ export interface NewGameOptions {
   peaceDays?: number;
   /** Number of bot lords. */
   bots?: number;
+  /** Years until the strongest lord wins; 0 for no limit. */
+  years?: number;
 }
 
 export const START_RESOURCES = { gold: 250, food: 150, wood: 150, stone: 60 };
@@ -70,18 +74,23 @@ function landAround(world: World, tile: number, radius: number): number[] {
   return out;
 }
 
+/** Farmland around a place: the sum of fertility (0 to 1) of the land within 3 steps. */
+function startFood(world: World, tile: number): number {
+  let q = 0;
+  for (const t of landAround(world, tile, 3)) if (world.biome[t] !== Biome.Mountains) q += world.fertility[t] / 100;
+  return q;
+}
+
 /** How good a place is to start a realm: fertile land, wood and stone nearby. */
 function startQuality(world: World, tile: number): number {
-  let q = 0;
   let wood = 0;
   let stone = 0;
   for (const t of landAround(world, tile, 3)) {
     const b = world.biome[t];
-    if (b !== Biome.Mountains) q += world.fertility[t] / 100;
     if (landSuitability('lumber', b, world.deposit[t]) >= 0.6) wood++;
     if (landSuitability('quarry', b, world.deposit[t]) > 0) stone++;
   }
-  return q + Math.min(wood, 6) * 0.8 + Math.min(stone, 3) * 0.6;
+  return startFood(world, tile) + Math.min(wood, 6) * 0.8 + Math.min(stone, 3) * 0.6;
 }
 
 /** Best free tile of a settlement's land for a land building, or -1. */
@@ -117,7 +126,11 @@ export function createRealm(world: World, options: NewGameOptions = {}): RealmSt
   const landmass = computeLandmasses(world);
   const mainland = largestLandmass(landmass);
   const realm: RealmState = {
-    settings: { peaceDays: Math.max(0, options.peaceDays ?? DEFAULT_PEACE_DAYS), victoryShare: VICTORY_SHARE },
+    settings: {
+      peaceDays: Math.max(0, options.peaceDays ?? DEFAULT_PEACE_DAYS),
+      victoryShare: VICTORY_SHARE,
+      dayLimit: Math.max(0, Math.round(options.years ?? DEFAULT_YEARS)) * DAYS_PER_YEAR,
+    },
     lords: [],
     settlements: [],
     armies: [],
@@ -148,19 +161,24 @@ export function createRealm(world: World, options: NewGameOptions = {}): RealmSt
     if (candidates.every((c) => world.grid.distance(c, t) >= 7)) candidates.push(t);
   }
 
-  // Starting places: spread far apart, preferring good land.
+  // Starting places: spread far apart on good land. Places with little farmland
+  // (frozen tundra, desert) are left to the free villages when there are enough others.
   const quality = new Map(candidates.map((c) => [c, startQuality(world, c)]));
-  const qmax = Math.max(1, ...quality.values());
-  const byQuality = [...candidates].sort((a, b) => quality.get(b)! - quality.get(a)!);
+  const food = new Map(candidates.map((c) => [c, startFood(world, c)]));
+  const foodMax = Math.max(1, ...food.values());
+  let fair = candidates.filter((c) => food.get(c)! >= foodMax * 0.4);
+  if (fair.length < bots + 1) fair = [...candidates].sort((a, b) => food.get(b)! - food.get(a)!).slice(0, Math.max(bots + 1, fair.length));
+  const qmax = Math.max(1, ...fair.map((c) => quality.get(c)!));
+  const byQuality = [...fair].sort((a, b) => quality.get(b)! - quality.get(a)!);
   const starts: number[] = [byQuality[rng.int(0, Math.max(1, Math.ceil(byQuality.length / 2)))]];
-  while (starts.length < bots + 1 && starts.length < candidates.length) {
+  while (starts.length < bots + 1 && starts.length < fair.length) {
     let best = -1;
     let bestScore = -1;
-    for (const c of candidates) {
+    for (const c of fair) {
       if (starts.includes(c)) continue;
       let minDist = Infinity;
       for (const s of starts) minDist = Math.min(minDist, world.grid.distance(c, s));
-      const score = minDist * (0.75 + (0.25 * quality.get(c)!) / qmax);
+      const score = minDist * (0.45 + (0.55 * quality.get(c)!) / qmax);
       if (score > bestScore) {
         bestScore = score;
         best = c;
@@ -168,7 +186,11 @@ export function createRealm(world: World, options: NewGameOptions = {}): RealmSt
     }
     starts.push(best);
   }
+  // You get one of the better starts; the bots share the rest in random order.
+  starts.sort((a, b) => quality.get(b)! - quality.get(a)!);
+  const yours = starts.splice(rng.int(0, Math.max(1, Math.ceil(starts.length / 2))), 1);
   rng.shuffle(starts);
+  starts.unshift(...yours);
 
   // Lords: 0 is the free folk, 1 is you, the rest are bots.
   realm.lords.push(makeLord(0, 'Free villages', NEUTRAL_COLOR, 'neutral'));

@@ -7,7 +7,7 @@ export interface TopBarHandlers {
   onTogglePause(): void;
   onSpeed(speed: Speed): void;
   onOverlay(overlay: Overlay): void;
-  onNewWorld(): void;
+  onNewGame(): void;
   onSaveLoad(): void;
   onHelp(): void;
 }
@@ -65,7 +65,7 @@ export class TopBar {
       el(
         'div',
         'menu-buttons',
-        button('New world', handlers.onNewWorld, 'btn', 'Generate a new world'),
+        button('New game', handlers.onNewGame, 'btn', 'Start a new game on a new world'),
         button('Save / Load', handlers.onSaveLoad, 'btn', 'Save or load a game'),
         button('?', handlers.onHelp, 'btn btn-help', 'Controls and help (H)'),
         // Inside claude.ai this shows the page's Share button; elsewhere it stays empty.

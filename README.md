@@ -6,17 +6,20 @@ It is an original game in the real-time conquest genre, with its own name, world
 
 ## Status
 
-**Phase 0 (foundations) is playable.** You can generate a world, explore it and run the game clock. There are no lords, armies or buildings yet; those start in Phase 1. The full design and build plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
+**Phase 1 (first playable game) is done.** You can win or lose a full game against 3 bot lords. The full design and build plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
-What Phase 0 has:
+How a game goes:
 
-- **Seeded world generation.** The same seed and size always make the same world. It includes continents, mountain ranges, rivers that flow downhill to the sea, lakes, 12 biomes, 13 kinds of resource deposit, and 20 to 80 named provinces.
-- **Four map sizes,** from Small (120 x 84 tiles) to Huge (480 x 334 tiles, about 160,000 tiles).
-- **A hex map** drawn with PixiJS (WebGL), with smooth pan and zoom, plus four overlays: terrain, provinces, elevation and fertility.
-- **A minimap** with a legend. Click or drag it to move the view.
-- **A tile panel** showing biome, province, climate, fertility, rivers, movement cost, defense, building slots and deposits.
-- **A game clock** with pause and speeds of 1x, 2x, 5x and 10x. A game day is about 10 seconds at 1x. A year has four seasons of 30 days.
-- **Saves.** There is an autosave every 3 minutes and when you leave the page, plus three save slots. You can export a save to a file and import it again.
+- **You start with one settlement.** It has some people, a farm, a barracks and 30 soldiers. Three rival lords start the same way elsewhere, and free villages that belong to nobody are scattered over the land.
+- **Grow your settlements.** You have 4 resources: gold, food, wood and stone. There are 10 buildings. Farms, lumber camps, quarries and houses go on the land around a settlement. Markets, taverns, barracks, archery ranges, stables and palisades go in town. More people pay more tax and fill more jobs. As a settlement grows from hamlet to village, town and city, it claims more land and unlocks higher building levels.
+- **Raise armies.** There are 3 unit types that counter each other in a circle: spears beat horses, horses beat archers, archers beat spears. Armies march across the map in real time. Battles are fought automatically, with an archer volley, melee rounds, walls, terrain and a chase.
+- **Take land.** Capture free villages and rival settlements, or send settlers to found new ones. The lords keep the peace for the first 30 days, but free villages can be taken from the start.
+- **Hire staff.** People looking for work gather at your taverns. Stewards, master builders, tax collectors and commanders each make a settlement or army better.
+- **Win or lose.** You win by holding 60% of all settlements, or by being the last lord standing. You lose if your last settlement falls or a rival reaches 60% first. If nobody has won after 5 years (you can change this), the strongest lord wins.
+
+Phase 0 is still underneath: seeded worlds in four sizes, a hex map with overlays and a minimap, a game clock with 4 speeds, an autosave, save slots, and save files.
+
+The bots are three personalities: the Conqueror, the Builder and the Opportunist. They play by the same rules as you, through the same commands. A test plays full bot-only games and checks that each one ends.
 
 ## Running it
 
@@ -36,7 +39,7 @@ Other commands:
 
 | Command | What it does |
 | --- | --- |
-| `npm test` | Runs the tests (world generation, determinism, hex math, the clock and saves) |
+| `npm test` | Runs the tests (world generation, the economy, battles, conquest, bot-only games, determinism and saves) |
 | `npm run typecheck` | Checks the TypeScript types |
 | `npm run build` | Builds a static site into `dist/`, which can be hosted anywhere |
 | `npm run preview` | Serves the built site locally |
@@ -45,24 +48,29 @@ Other commands:
 
 | Input | Action |
 | --- | --- |
+| Click | Select a settlement, army or tile. Click again to pick the next thing on the same tile |
+| Right-click | Send the selected army there |
+| M | Choose where the selected army goes |
+| Esc | Cancel an order, close a menu, or clear the selection |
 | Drag, or arrow keys / WASD | Move around the map |
 | Mouse wheel, pinch, or + / - | Zoom |
-| Click a tile | Pin its details in the panel |
 | Space | Pause or resume time |
 | 1, 2, 3, 4 | Speed 1x, 2x, 5x, 10x |
-| O | Switch map overlay |
+| R / C | Realms rankings / your court |
+| O | Switch map overlay (terrain, realms, provinces, elevation, fertility) |
 | F | Show the whole map |
-| Esc | Clear the pinned tile or close a menu |
 | H | Help |
+
+The panel on the left shows your realm, or whatever you have selected, with everything you can do there. A settlement has Town, Build and Army tabs. The chronicle on the right lists what happened; click an entry to see it on the map, or to read the battle report.
 
 ## Code layout
 
 | Folder | Contents |
 | --- | --- |
-| `src/core` | The simulation: random numbers, hex math, world generation, clock, commands, saves. It is pure data with no drawing, and it never uses unseeded randomness or the wall clock, so a future server or bot can run the exact same game. A test enforces this. |
-| `src/content` | Game data: biomes, deposits and map sizes |
-| `src/render` | Drawing the map with PixiJS: camera, chunked hex layers and colors |
-| `src/ui` | The top bar, panels, minimap and dialogs |
+| `src/core` | The simulation: random numbers, hex math, world generation, clock, commands and saves. `src/core/realm` has lords, settlements, the economy, armies, battles and victory. `src/core/ai` has the bot lords. It is pure data with no drawing, and it never uses unseeded randomness or the wall clock, so a future server can run the exact same game. A test enforces this. |
+| `src/content` | Game data tables: biomes, deposits, map sizes, resources, buildings, units, settlement sizes, professions and bot personalities |
+| `src/render` | Drawing the map with PixiJS: camera, chunked hex layers, territory, buildings, settlements and armies |
+| `src/ui` | The top bar, realm bar, side panel, chronicle, minimap and dialogs |
 | `src/platform` | Browser storage (IndexedDB), save files, and claude.ai artifact support |
 | `tests` | Vitest tests |
 
@@ -93,4 +101,4 @@ Other commands:
 
 ## Technology
 
-TypeScript, Vite, PixiJS (WebGL) for the map, Vitest for tests, and IndexedDB for saves. It runs entirely in the browser with no server. A Web Worker for bot AI is planned for Phase 1.
+TypeScript, Vite, PixiJS (WebGL) for the map, Vitest for tests, and IndexedDB for saves. It runs entirely in the browser with no server. Three bots think fast enough on the main thread; moving bot AI into a Web Worker is planned for Phase 5, when there are up to 30 of them.

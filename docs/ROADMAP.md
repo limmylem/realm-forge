@@ -711,6 +711,7 @@ Each phase ends at a gate: a test the game must pass before the next phase start
 - New content (buildings, units, professions) is added through data tables, so it can grow without new code.
 - Balance is checked by running bot-versus-bot games at high speed.
 - Phase 0 was built with the suggested defaults for the open questions below (historical setting, 2D hex map, real time with pause, 2 to 4 hour seasons, hybrid control, the name Realmforge). Any of them can still change.
+- Phase 1 is built and passes its gate. In 12 bot-only test games on new worlds, every game ended in a win or a loss, most within 2 to 3 game years. Two rules were added to make sure games end: a time limit (5 years by default, after which the strongest lord wins), and a cap on houses per settlement that grows with its size. Starting places are chosen so that every lord can feed their capital. Bot AI still runs on the main thread; the Web Worker comes with the larger bot counts of Phase 5.
 
 ## Later: online multiplayer
 

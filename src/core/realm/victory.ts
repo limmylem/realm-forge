@@ -1,4 +1,6 @@
 import { PLAYER } from '../../content/lords';
+import { troopCount } from '../../content/units';
+import { DAYS_PER_YEAR } from '../time';
 import { addEvent } from './events';
 import type { RealmState } from './state';
 
@@ -30,6 +32,18 @@ export function checkVictory(realm: RealmState, tick: number): void {
   }
   const need = dominationTarget(realm);
   const total = realm.settlements.length;
+  const limit = realm.settings.dayLimit;
+  if (limit > 0 && tick >= limit * 24) {
+    const years = Math.max(1, Math.round(limit / DAYS_PER_YEAR));
+    const passed = years === 1 ? 'A year has passed' : `${years} years have passed`;
+    const best = realm.lords
+      .filter((l) => l.kind !== 'neutral' && l.alive)
+      .sort((a, b) => lordScore(realm, b.id) - lordScore(realm, a.id))[0];
+    const held = realm.settlements.filter((s) => s.owner === best.id).length;
+    if (best.id === PLAYER) end('won', PLAYER, `${passed} and nobody rules the whole land, but with ${held} settlements you are its greatest lord.`);
+    else end('lost', best.id, `${passed}. ${best.name} is the greatest lord in the land, with ${held} settlements.`);
+    return;
+  }
   for (const lord of realm.lords) {
     if (lord.kind === 'neutral' || !lord.alive) continue;
     const held = realm.settlements.filter((s) => s.owner === lord.id).length;
@@ -41,12 +55,18 @@ export function checkVictory(realm: RealmState, tick: number): void {
   }
 }
 
-/** Score for the rankings table: land, people, soldiers and wealth. */
+/**
+ * Score for the rankings table and the time limit: land counts most, then
+ * people and soldiers. Gold counts a little, up to a point, so hoarding does
+ * not win the game.
+ */
 export function lordScore(realm: RealmState, lordId: number): number {
   let score = 0;
-  for (const s of realm.settlements) if (s.owner === lordId) score += 100 + s.pop;
-  for (const s of realm.settlements) if (s.owner === lordId) score += (s.garrison[0] + s.garrison[1] + s.garrison[2]) * 0.5;
-  for (const a of realm.armies) if (a.owner === lordId) score += (a.troops[0] + a.troops[1] + a.troops[2]) * 0.5;
-  score += realm.lords[lordId].res.gold / 20;
+  for (const s of realm.settlements) {
+    if (s.owner !== lordId) continue;
+    score += 100 + s.pop * 0.5 + troopCount(s.garrison) * 0.5;
+  }
+  for (const a of realm.armies) if (a.owner === lordId) score += troopCount(a.troops) * 0.5;
+  score += Math.min(10_000, Math.max(0, realm.lords[lordId].res.gold)) / 50;
   return Math.round(score);
 }

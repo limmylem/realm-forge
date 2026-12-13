@@ -89,7 +89,8 @@ function deserializeRealm(data: RealmSave | undefined, world: World): RealmState
   rng.state = Number(data.rngState) >>> 0;
   const d = copy(data);
   const realm: RealmState = {
-    settings: d.settings,
+    // Saves made before the time limit existed have none.
+    settings: { ...d.settings, dayLimit: Number.isFinite(d.settings?.dayLimit) ? Math.max(0, d.settings.dayLimit) : 0 },
     lords: d.lords,
     settlements: d.settlements,
     armies: d.armies,

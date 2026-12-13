@@ -9,13 +9,15 @@ export interface SettlementSize {
   townSlots: number;
   /** Buildings it can work on at the same time. */
   crews: number;
+  /** Most houses it can have. Upgrading houses adds room too. */
+  houses: number;
 }
 
 export const SETTLEMENT_SIZES: readonly SettlementSize[] = [
-  { name: 'Hamlet', minPop: 0, radius: 2, townSlots: 2, crews: 1 },
-  { name: 'Village', minPop: 60, radius: 3, townSlots: 3, crews: 2 },
-  { name: 'Town', minPop: 150, radius: 4, townSlots: 5, crews: 2 },
-  { name: 'City', minPop: 350, radius: 5, townSlots: 6, crews: 3 },
+  { name: 'Hamlet', minPop: 0, radius: 2, townSlots: 2, crews: 1, houses: 2 },
+  { name: 'Village', minPop: 60, radius: 3, townSlots: 3, crews: 2, houses: 4 },
+  { name: 'Town', minPop: 150, radius: 4, townSlots: 5, crews: 2, houses: 6 },
+  { name: 'City', minPop: 350, radius: 5, townSlots: 6, crews: 3, houses: 8 },
 ];
 
 /** People the settlement center houses before any houses are built. */
