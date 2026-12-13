@@ -13,6 +13,10 @@ export class MinHeap {
     return this.size;
   }
 
+  clear(): void {
+    this.size = 0;
+  }
+
   push(item: number, key: number): void {
     if (this.size === this.items.length) this.grow();
     let i = this.size++;

@@ -3,11 +3,14 @@ import { DEPOSITS } from '../content/deposits';
 import { MAP_SIZES, isMapSizeKey } from '../content/mapSizes';
 import type { GameState } from './game';
 import { HexGrid } from './hex';
+import type { RealmState } from './realm/state';
+import { rebuildDerived } from './realm/territory';
+import { Rng } from './rng';
 import { isSpeed } from './time';
 import { GENERATOR_VERSION, type Province, type World } from './world/world';
 
 /** Version of the save format. Bump it when the layout changes. */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 /** Camera and other view settings stored with a save, owned by the UI. */
 export interface ViewState {
@@ -42,7 +45,69 @@ export interface SaveData {
     province: Int16Array;
   };
   clock: { tick: number; speed: number; paused: boolean };
+  realm: RealmSave;
   view?: ViewState;
+}
+
+/** The saved part of the realms: plain JSON-safe data. */
+export type RealmSave = Pick<RealmState, 'settings' | 'lords' | 'settlements' | 'armies' | 'people' | 'reports' | 'events' | 'nextId' | 'status'> & {
+  rngState: number;
+};
+
+function copy<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function serializeRealm(r: RealmState): RealmSave {
+  return copy({
+    settings: r.settings,
+    lords: r.lords,
+    settlements: r.settlements,
+    armies: r.armies,
+    people: r.people,
+    reports: r.reports,
+    events: r.events,
+    nextId: r.nextId,
+    status: r.status,
+    rngState: r.rng.state,
+  });
+}
+
+function deserializeRealm(data: RealmSave | undefined, world: World): RealmState {
+  if (!data || !Array.isArray(data.lords) || !Array.isArray(data.settlements) || !Array.isArray(data.armies)) {
+    throw new Error('The save is damaged (realms).');
+  }
+  const n = world.grid.count;
+  for (const s of data.settlements) {
+    if (!Number.isInteger(s.tile) || s.tile < 0 || s.tile >= n) throw new Error('The save is damaged (settlement).');
+    if (!data.lords[s.owner]) throw new Error('The save is damaged (owner).');
+  }
+  for (const a of data.armies) {
+    if (!Number.isInteger(a.tile) || a.tile < 0 || a.tile >= n) throw new Error('The save is damaged (army).');
+  }
+  const rng = new Rng(1);
+  rng.state = Number(data.rngState) >>> 0;
+  const d = copy(data);
+  const realm: RealmState = {
+    settings: d.settings,
+    lords: d.lords,
+    settlements: d.settlements,
+    armies: d.armies,
+    people: d.people ?? [],
+    reports: d.reports ?? [],
+    events: d.events ?? [],
+    nextId: d.nextId,
+    status: d.status,
+    rng,
+    tileOwner: new Int32Array(n),
+    landBuildings: new Map(),
+    centers: new Map(),
+    landmass: new Int32Array(n),
+    changedTiles: [],
+    settlementVersion: 1,
+  };
+  rebuildDerived(realm, world);
+  return realm;
 }
 
 const ARRAY_FIELDS = [
@@ -78,6 +143,7 @@ export function serializeGame(state: GameState, view?: ViewState): SaveData {
       province: w.province.slice(),
     },
     clock: { ...state.clock },
+    realm: serializeRealm(state.realm),
     view: view ? { ...view } : undefined,
   };
 }
@@ -85,6 +151,9 @@ export function serializeGame(state: GameState, view?: ViewState): SaveData {
 /** Rebuilds a game from a save, checking it carefully. Throws a readable error if the save is broken. */
 export function deserializeGame(data: SaveData): GameState {
   if (!data || typeof data !== 'object') throw new Error('This is not a Realmforge save.');
+  if (data.saveVersion === 1) {
+    throw new Error('This save is from an earlier version of the game, before lords and settlements existed. Start a new game.');
+  }
   if (data.saveVersion !== SAVE_VERSION) {
     throw new Error(`This save uses format ${data.saveVersion}, but this version of the game reads format ${SAVE_VERSION}.`);
   }
@@ -127,6 +196,7 @@ export function deserializeGame(data: SaveData): GameState {
   return {
     world,
     clock: { tick, speed: isSpeed(c?.speed) ? c.speed : 1, paused: true },
+    realm: deserializeRealm(data.realm, world),
   };
 }
 

@@ -13,6 +13,14 @@ const ENDS = [
   'gate', 'mark', 'wood', 'cliff', 'water', 'heath', 'ley', 'burn',
 ];
 
+/** One random place name; the caller checks it is not taken. */
+export function randomPlaceName(rng: Rng): string {
+  const start = rng.pick(STARTS);
+  let end = rng.pick(ENDS);
+  if (start.toLowerCase().endsWith(end[0])) end = rng.pick(ENDS);
+  return start + end;
+}
+
 /** Generates unique place names such as "Ashford" or "Thornvale". */
 export function makeNameGenerator(rng: Rng): () => string {
   const used = new Set<string>();
